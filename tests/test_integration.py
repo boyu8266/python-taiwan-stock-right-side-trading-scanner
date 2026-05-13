@@ -1,0 +1,105 @@
+"""Integration test — full pipeline with mocked data sources."""
+import json
+from unittest.mock import MagicMock, patch
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from scanner.cli import main
+
+
+def make_bullish_df(n: int = 120) -> pd.DataFrame:
+    """Stock with a recent breakout and momentum confirmation."""
+    dates = pd.bdate_range(end=pd.Timestamp.now(), periods=n)
+
+    close = np.concatenate([np.full(100, 100.0), np.linspace(100, 140, 20)])
+    volume = np.concatenate([np.full(n - 1, 100_000), [500_000]])
+
+    return pd.DataFrame({
+        "open": close * 0.99,
+        "high": close * 1.01,
+        "low": close * 0.98,
+        "close": close,
+        "volume": volume,
+    }, index=dates)
+
+
+def make_flat_df(n: int = 120) -> pd.DataFrame:
+    """Flat stock — should fail filters."""
+    dates = pd.bdate_range(end=pd.Timestamp.now(), periods=n)
+    close = np.full(n, 100.0)
+    return pd.DataFrame({
+        "open": close,
+        "high": close * 1.001,
+        "low": close * 0.999,
+        "close": close,
+        "volume": np.full(n, 1000),
+    }, index=dates)
+
+
+MOCK_STOCKS = [
+    {"symbol": "9999", "name": "測試多頭股", "exchange": "TWSE"},
+    {"symbol": "8888", "name": "測試平盤股", "exchange": "TWSE"},
+]
+
+
+@patch("scanner.cli.TvDatafeed")
+@patch("scanner.cli.get_stock_list")
+def test_full_pipeline_finds_bullish_stock(mock_stock_list, mock_tv_cls, capsys):
+    mock_stock_list.return_value = MOCK_STOCKS
+
+    bullish_df = make_bullish_df()
+    flat_df = make_flat_df()
+
+    mock_tv = MagicMock()
+    mock_tv_cls.return_value = mock_tv
+
+    def fake_download(symbol, exchange, n_bars=120, tv=None, **kwargs):
+        if symbol == "9999":
+            return bullish_df
+        return flat_df
+
+    with patch("scanner.cli.download_kline", side_effect=fake_download):
+        main([
+            "--min-amount", "1000000",
+            "--volume-ratio", "1.5",
+            "--ma-cross-within", "30",
+            "--macd-cross-within", "20",
+        ])
+
+    captured = capsys.readouterr()
+    results = json.loads(captured.out)
+
+    symbols = [r["symbol"] for r in results]
+    assert "9999" in symbols
+    assert "8888" not in symbols
+
+
+@patch("scanner.cli.TvDatafeed")
+@patch("scanner.cli.get_stock_list")
+def test_disable_filters(mock_stock_list, mock_tv_cls, capsys):
+    mock_stock_list.return_value = MOCK_STOCKS
+
+    flat_df = make_flat_df()
+    flat_df_high_vol = flat_df.copy()
+    flat_df_high_vol["volume"] = 10_000_000
+    flat_df_high_vol.loc[flat_df_high_vol.index[-1], "volume"] = 20_000_000
+
+    mock_tv = MagicMock()
+    mock_tv_cls.return_value = mock_tv
+
+    def fake_download(symbol, exchange, n_bars=120, tv=None, **kwargs):
+        return flat_df_high_vol
+
+    with patch("scanner.cli.download_kline", side_effect=fake_download):
+        main([
+            "--min-amount", "1",
+            "--disable", "breakout",
+            "--disable", "ma_align",
+            "--disable", "macd",
+        ])
+
+    captured = capsys.readouterr()
+    results = json.loads(captured.out)
+    assert len(results) == 2
