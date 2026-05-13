@@ -17,3 +17,6 @@ class FilterResult:
 
     filter_name: str
     details: dict = field(default_factory=dict)
+    # If set, the Pipeline will slice df to this index (exclusive) for all subsequent filters.
+    # This allows time-anchored evaluation (e.g. at the breakout date rather than today).
+    df_slice_end: int | None = None

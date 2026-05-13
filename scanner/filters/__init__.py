@@ -5,9 +5,11 @@ from scanner.filters.ma_align import MAAlignFilter
 from scanner.filters.macd import MACDFilter
 from scanner.filters.volume import VolumeFilter
 
+# BreakoutFilter runs first so the pipeline can re-slice df to the breakout date
+# before passing data to the remaining filters.
 ALL_FILTERS: list[Filter] = [
-    VolumeFilter(),
     BreakoutFilter(),
+    VolumeFilter(),
     MAAlignFilter(),
     MACDFilter(),
 ]

@@ -38,6 +38,7 @@ class TestParseArgs:
         assert args.macd_cross_within == 5
         assert args.disable == []
         assert args.progress is False
+        assert args.month is None
 
     def test_disable_filters(self):
         args = parse_args(["--min-amount", "1", "--disable", "macd", "--disable", "breakout"])
@@ -64,3 +65,15 @@ class TestParseArgs:
         assert args.ma_cross_within == 10
         assert args.macd_cross_within == 7
         assert args.progress is True
+
+    def test_month_valid(self):
+        args = parse_args(["--min-amount", "1", "--month", "2026-05"])
+        assert args.month == "2026-05"
+
+    def test_month_invalid_format(self):
+        with pytest.raises(SystemExit):
+            parse_args(["--min-amount", "1", "--month", "202605"])
+
+    def test_month_invalid_format_text(self):
+        with pytest.raises(SystemExit):
+            parse_args(["--min-amount", "1", "--month", "May-2026"])

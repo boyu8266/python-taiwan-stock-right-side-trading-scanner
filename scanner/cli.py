@@ -2,6 +2,7 @@
 import argparse
 import json
 import logging
+import re
 import sys
 
 from scanner.data import download_kline, get_stock_list
@@ -13,6 +14,8 @@ try:
     from tvdatafeed import TvDatafeed
 except ImportError:  # pragma: no cover - dependency should exist in production
     TvDatafeed = None
+
+_MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
 
 
 def _positive_float(value: str) -> float:
@@ -27,6 +30,12 @@ def _positive_int(value: str) -> int:
     if parsed <= 0:
         raise argparse.ArgumentTypeError("must be positive")
     return parsed
+
+
+def _month(value: str) -> str:
+    if not _MONTH_RE.match(value):
+        raise argparse.ArgumentTypeError("must be in YYYY-MM format, e.g. 2026-05")
+    return value
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -69,6 +78,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=_positive_int,
         default=5,
         help="Maximum trading days since the MACD crossover (default: 5)",
+    )
+    parser.add_argument(
+        "--month",
+        type=_month,
+        default=None,
+        help="Only report breakouts that occurred in this month, e.g. 2026-05",
     )
     parser.add_argument(
         "--disable",
@@ -115,6 +130,7 @@ def main(argv: list[str] | None = None) -> None:
         "confirm_days": args.confirm_days,
         "ma_cross_within": args.ma_cross_within,
         "macd_cross_within": args.macd_cross_within,
+        "breakout_month": args.month,
     }
 
     disabled = set(args.disable)
@@ -127,6 +143,8 @@ def main(argv: list[str] | None = None) -> None:
     pipeline = Pipeline(filters=filters)
 
     logging.info("Enabled filters: %s", ", ".join(filter_plugin.name for filter_plugin in filters))
+    if args.month:
+        logging.info("Scanning for breakouts in month: %s", args.month)
 
     stocks = get_stock_list()
     logging.info("Found %d stocks", len(stocks))
