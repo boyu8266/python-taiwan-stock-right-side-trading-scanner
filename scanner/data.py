@@ -1,10 +1,14 @@
-"""Data layer — stock list from twstock, K-line from tvdatafeed."""
+"""Data layer — stock list from twstock, K-line from yfinance."""
 import logging
-import time
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
+
+_EXCHANGE_SUFFIX = {
+    "TWSE": ".TW",
+    "TPEX": ".TWO",
+}
 
 
 def get_stock_list() -> list[dict]:
@@ -33,50 +37,64 @@ def download_kline(
     symbol: str,
     exchange: str,
     n_bars: int = 120,
-    tv=None,
+    tv=None,  # kept for API compatibility; unused
     retry: int = 3,
     delay: float = 0.5,
 ) -> pd.DataFrame | None:
-    """Download daily K-line data from TradingView via tvdatafeed.
+    """Download daily K-line data from Yahoo Finance via yfinance.
 
     Args:
         symbol: Stock code, e.g. "2330"
-        exchange: "TWSE" or "TPEX"
-        n_bars: Number of bars to fetch
-        tv: TvDatafeed instance (created if None)
+        exchange: "TWSE" (→ suffix .TW) or "TPEX" (→ suffix .TWO)
+        n_bars: Approximate number of bars to fetch (mapped to a yfinance period)
+        tv: Unused — kept so callers don't need updating.
         retry: Number of retries on failure
-        delay: Seconds to wait between requests
+        delay: Seconds to wait between retries
 
     Returns:
         OHLCV DataFrame or None on failure.
+        Columns: open, high, low, close, volume (all lowercase).
+        Index: timezone-naive DatetimeIndex, sorted ascending.
     """
-    if tv is None:
-        from tvdatafeed import TvDatafeed
-        tv = TvDatafeed()
+    import time
+    import yfinance as yf
 
-    from tvdatafeed import Interval
+    suffix = _EXCHANGE_SUFFIX.get(exchange, ".TW")
+    ticker_str = f"{symbol}{suffix}"
+
+    # Map n_bars to a yfinance period string (daily bars ≈ trading days).
+    if n_bars <= 60:
+        period = "3mo"
+    elif n_bars <= 120:
+        period = "6mo"
+    else:
+        period = "1y"
 
     for attempt in range(retry):
         try:
-            time.sleep(delay)
-            df = tv.get_hist(
-                symbol=symbol,
-                exchange=exchange,
-                interval=Interval.in_daily,
-                n_bars=n_bars,
-            )
-            if df is not None and not df.empty:
-                df.columns = [c.lower() for c in df.columns]
-                return df
-            logger.warning("%s.%s: empty data returned", symbol, exchange)
-            return None
-        except Exception as e:
-            wait = delay * (attempt + 1)
-            logger.warning(
-                "%s.%s: attempt %d failed (%s), retrying in %.1fs",
-                symbol, exchange, attempt + 1, e, wait,
-            )
-            time.sleep(wait)
+            if attempt > 0:
+                time.sleep(delay * attempt)
+            t = yf.Ticker(ticker_str)
+            df = t.history(period=period, interval="1d", auto_adjust=True)
+            if df is None or df.empty:
+                logger.warning("%s: empty data returned", ticker_str)
+                return None
 
-    logger.error("%s.%s: all %d attempts failed", symbol, exchange, retry)
+            # Normalise columns and drop dividend/split columns.
+            df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
+            df.columns = ["open", "high", "low", "close", "volume"]
+
+            # Strip timezone so the rest of the pipeline works with plain dates.
+            if df.index.tz is not None:
+                df.index = df.index.tz_localize(None)
+
+            df = df.sort_index()
+            return df.iloc[-n_bars:]  # keep only the last n_bars rows
+        except Exception as e:
+            logger.warning(
+                "%s: attempt %d failed (%s)",
+                ticker_str, attempt + 1, e,
+            )
+
+    logger.error("%s: all %d attempts failed", ticker_str, retry)
     return None

@@ -1,6 +1,6 @@
 """Integration test — full pipeline with mocked data sources."""
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -72,18 +72,14 @@ MOCK_STOCKS = [
 ]
 
 
-@patch("scanner.cli.TvDatafeed")
 @patch("scanner.cli.get_stock_list")
-def test_full_pipeline_finds_bullish_stock(mock_stock_list, mock_tv_cls, capsys):
+def test_full_pipeline_finds_bullish_stock(mock_stock_list, capsys):
     mock_stock_list.return_value = MOCK_STOCKS
 
     bullish_df = make_bullish_df()
     flat_df = make_flat_df()
 
-    mock_tv = MagicMock()
-    mock_tv_cls.return_value = mock_tv
-
-    def fake_download(symbol, exchange, n_bars=120, tv=None, **kwargs):
+    def fake_download(symbol, exchange, n_bars=120, **kwargs):
         if symbol == "9999":
             return bullish_df
         return flat_df
@@ -107,9 +103,8 @@ def test_full_pipeline_finds_bullish_stock(mock_stock_list, mock_tv_cls, capsys)
     assert bullish_result["breakout_date"] is not None
 
 
-@patch("scanner.cli.TvDatafeed")
 @patch("scanner.cli.get_stock_list")
-def test_disable_filters(mock_stock_list, mock_tv_cls, capsys):
+def test_disable_filters(mock_stock_list, capsys):
     mock_stock_list.return_value = MOCK_STOCKS
 
     flat_df = make_flat_df()
@@ -117,10 +112,7 @@ def test_disable_filters(mock_stock_list, mock_tv_cls, capsys):
     flat_df_high_vol["volume"] = 10_000_000
     flat_df_high_vol.loc[flat_df_high_vol.index[-1], "volume"] = 20_000_000
 
-    mock_tv = MagicMock()
-    mock_tv_cls.return_value = mock_tv
-
-    def fake_download(symbol, exchange, n_bars=120, tv=None, **kwargs):
+    def fake_download(symbol, exchange, n_bars=120, **kwargs):
         return flat_df_high_vol
 
     with patch("scanner.cli.download_kline", side_effect=fake_download):
@@ -136,9 +128,8 @@ def test_disable_filters(mock_stock_list, mock_tv_cls, capsys):
     assert len(results) == 2
 
 
-@patch("scanner.cli.TvDatafeed")
 @patch("scanner.cli.get_stock_list")
-def test_month_filter_returns_breakout_in_target_month(mock_stock_list, mock_tv_cls, capsys):
+def test_month_filter_returns_breakout_in_target_month(mock_stock_list, capsys):
     """--month restricts results to stocks that broke out in that calendar month."""
     target_month = "2026-01"
     mock_stock_list.return_value = [
@@ -149,10 +140,7 @@ def test_month_filter_returns_breakout_in_target_month(mock_stock_list, mock_tv_
     in_month_df = make_bullish_df_for_month(target_month)
     wrong_month_df = make_bullish_df_for_month("2025-06")
 
-    mock_tv = MagicMock()
-    mock_tv_cls.return_value = mock_tv
-
-    def fake_download(symbol, exchange, n_bars=120, tv=None, **kwargs):
+    def fake_download(symbol, exchange, n_bars=120, **kwargs):
         if symbol == "7777":
             return in_month_df
         return wrong_month_df

@@ -10,11 +10,6 @@ from scanner.filters import ALL_FILTERS
 from scanner.models import StockInfo
 from scanner.pipeline import Pipeline
 
-try:
-    from tvdatafeed import TvDatafeed
-except ImportError:  # pragma: no cover - dependency should exist in production
-    TvDatafeed = None
-
 _MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
 
 
@@ -124,7 +119,6 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     params = {
-        "min_amount": args.min_amount,
         "volume_ratio": args.volume_ratio,
         "breakout_days": args.breakout_days,
         "confirm_days": args.confirm_days,
@@ -149,10 +143,6 @@ def main(argv: list[str] | None = None) -> None:
     stocks = get_stock_list()
     logging.info("Found %d stocks", len(stocks))
 
-    if TvDatafeed is None:
-        raise RuntimeError("tvdatafeed is required to run the scanner")
-    tv = TvDatafeed()
-
     iterator = stocks
     if args.progress:
         try:
@@ -166,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
     for stock_dict in iterator:
         stock = StockInfo(**stock_dict)
 
-        df = download_kline(stock.symbol, stock.exchange, n_bars=120, tv=tv)
+        df = download_kline(stock.symbol, stock.exchange, n_bars=120)
         if df is None:
             continue
 
