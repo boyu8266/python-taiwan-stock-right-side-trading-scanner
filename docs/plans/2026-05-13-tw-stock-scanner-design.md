@@ -1,82 +1,82 @@
-# 台股右側交易掃描器 — 設計文件
+# Taiwan Stock Right-Side Trading Scanner — Design Document
 
-## 概述
+## Overview
 
-Python CLI 工具，掃描全台上市+上櫃股票，找出符合「高謹慎右側交易剛啟動」條件的標的。
+This is a Python CLI tool that scans all TWSE and TPEX stocks and identifies candidates that match a high-confidence right-side trading setup that appears to be just starting.
 
-## 數據來源
+## Data Sources
 
-- **股票清單**：`twstock`（上市 `twstock.twse` + 上櫃 `twstock.tpex`）
-- **K 線數據**：`tvdatafeed`（TradingView），日 K，每檔取 120 根
-- **成交額**：`close × volume` 估算
+- **Stock universe**: `twstock` (`twstock.twse` + `twstock.tpex`)
+- **Daily candlestick data**: `tvdatafeed` (TradingView), daily interval, 120 bars per stock
+- **Trading amount**: estimated as `close × volume`
 
-## 架構：Pipeline 過濾器
+## Architecture: Pipeline Filters
 
 ```
-股票清單 → twstock 粗篩成交額 → tvdatafeed 下載 K 線 → Filter Pipeline → JSON 輸出
+Stock list → twstock coarse filter by trading amount → tvdatafeed daily bars → Filter pipeline → JSON output
 ```
 
-### Pipeline 運作
+### Pipeline Behavior
 
-所有啟用的 Filter 必須全部通過，才列入結果。預設啟用全部四個。
+A stock is included only if every enabled filter passes. All four filters are enabled by default.
 
-## 篩選器
+## Filters
 
-### ① volume — 成交額篩選
+### 1. `volume` — trading amount filter
 
-- 最近交易日 `amount` ≥ `--min-amount`（用戶指定，無預設）
-- 突破日成交量 ≥ 近 20 日均量 × `--volume-ratio`（預設 1.5）
+- Latest trading day `amount` ≥ `--min-amount` (user supplied, no default)
+- Breakout-day volume ≥ 20-day average volume × `--volume-ratio` (default 1.5)
 
-### ② breakout — 價格突破
+### 2. `breakout` — price breakout
 
-- 收盤價 > 過去 `--breakout-days`（預設 60）日最高價
-- 近 `--confirm-days`（預設 2）日皆站穩在該高點之上
+- Closing price > highest price over the previous `--breakout-days` (default 60) sessions
+- The latest `--confirm-days` (default 2) closes all remain above that level
 
-### ③ ma_align — 均線多頭排列
+### 3. `ma_align` — bullish moving average alignment
 
-- 5MA > 20MA > 60MA
-- 5MA 上穿 20MA 發生在最近 `--ma-cross-within`（預設 5）個交易日內
+- `5MA > 20MA > 60MA`
+- The 5MA crosses above the 20MA within the latest `--ma-cross-within` (default 5) trading days
 
-### ④ macd — MACD 確認
+### 4. `macd` — MACD confirmation
 
-- MACD 線（EMA12 − EMA26）在 Signal 線（MACD 的 EMA9）之上
-- 柱狀體由負轉正，發生在最近 `--macd-cross-within`（預設 5）日內
+- MACD line (EMA12 − EMA26) is above the signal line (EMA9 of MACD)
+- Histogram flips from negative to positive within the latest `--macd-cross-within` (default 5) trading days
 
-## CLI 介面
+## CLI Interface
 
 ```bash
-# 預設三重確認
+# Default high-conviction scan
 python -m scanner --min-amount 100000000
 
-# 自訂篩選器組合
+# Custom filter combination
 python -m scanner --min-amount 50000000 --disable macd --disable breakout
 
-# 列出可用篩選器
+# List available filters
 python -m scanner --list-filters
 ```
 
-### CLI 參數
+### CLI Parameters
 
-| 參數 | 說明 | 預設 |
-|------|------|------|
-| `--min-amount` | 最低日成交額（NTD） | 必填 |
-| `--volume-ratio` | 突破日量/20日均量倍數 | 1.5 |
-| `--breakout-days` | 突破區間天數 | 60 |
-| `--confirm-days` | 站穩確認天數 | 2 |
-| `--ma-cross-within` | MA 交叉容許天數 | 5 |
-| `--macd-cross-within` | MACD 交叉容許天數 | 5 |
-| `--disable` | 停用指定篩選器（可多次使用） | — |
-| `--progress` | 顯示進度條 | false |
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `--min-amount` | Minimum daily trading amount (NTD) | Required |
+| `--volume-ratio` | Breakout-day volume / 20-day average multiplier | 1.5 |
+| `--breakout-days` | Breakout lookback window | 60 |
+| `--confirm-days` | Breakout confirmation days | 2 |
+| `--ma-cross-within` | Allowed days since MA crossover | 5 |
+| `--macd-cross-within` | Allowed days since MACD crossover | 5 |
+| `--disable` | Disable a named filter (repeatable) | — |
+| `--progress` | Show tqdm progress bar | false |
 
-## 輸出格式
+## Output Format
 
-CLI 輸出 JSON：
+The CLI prints JSON:
 
 ```json
 [
   {
     "symbol": "2330",
-    "name": "台積電",
+    "name": "TSMC",
     "exchange": "TWSE",
     "close": 850.0,
     "volume_amount": 35000000000,
@@ -91,43 +91,43 @@ CLI 輸出 JSON：
 ]
 ```
 
-## 專案結構
+## Project Structure
 
 ```
 tw-stock-scanner/
-├── pyproject.toml
-├── scanner/
-│   ├── __init__.py
-│   ├── __main__.py
-│   ├── cli.py
-│   ├── data.py
-│   ├── filters/
-│   │   ├── __init__.py
-│   │   ├── base.py
-│   │   ├── volume.py
-│   │   ├── breakout.py
-│   │   ├── ma_align.py
-│   │   └── macd.py
-│   └── pipeline.py
-└── README.md
+ pyproject.toml
+ scanner/
+   ├── __init__.py
+   ├── __main__.py
+   ├── cli.py
+   ├── data.py
+   ├── filters/
+   │   ├── __init__.py
+   │   ├── base.py
+   │   ├── volume.py
+   │   ├── breakout.py
+   │   ├── ma_align.py
+   │   └── macd.py
+   └── pipeline.py
+ README.md
 ```
 
-## 錯誤處理
+## Error Handling
 
-- 單股下載失敗 → log warning，skip
-- tvdatafeed 連線失敗 → 重試 3 次，間隔遞增
-- 數據不足（< 60 根 K 棒）→ skip
+- Single-stock download failure → log a warning and skip
+- `tvdatafeed` connection failure → retry up to 3 times with increasing delay
+- Insufficient data (`< 60` bars) → skip
 
-## 效能優化
+## Performance Notes
 
-1. 先用 twstock 取當日成交額粗篩（不通過的不下載 K 線）
-2. 預估粗篩後約 200-400 檔需下載 K 線
-3. 每次請求間隔 0.5-1 秒避免封鎖
-4. `--progress` 顯示 tqdm 進度條
+1. Use `twstock` trading amount for a coarse first-pass filter before downloading price history
+2. Expect roughly 200-400 stocks to remain after coarse filtering
+3. Pause 0.5-1 seconds between requests to reduce the risk of blocking
+4. `--progress` displays a tqdm progress bar
 
-## 依賴
+## Dependencies
 
-- `tvdatafeed` — TradingView 數據
-- `twstock` — 台股清單與當日行情
-- `pandas` — 數據處理
-- `tqdm` — 進度條（選用）
+- `tvdatafeed` — TradingView data
+- `twstock` — Taiwan stock universe and latest quote data
+- `pandas` — data processing
+- `tqdm` — optional progress bar

@@ -1,47 +1,47 @@
-# 台股右側交易掃描器
+# Taiwan Stock Right-Side Trading Scanner
 
-掃描全台上市+上櫃股票，找出符合「高謹慎右側交易剛啟動」條件的標的。
+Scan all TWSE and TPEX stocks to find candidates that match a high-confidence right-side breakout setup that is just getting started.
 
-## 安裝
+## Installation
 
 ```bash
 pip install -e .
 ```
 
-## 使用
+## Usage
 
 ```bash
-# 掃描成交額 ≥ 1 億的股票（預設全部篩選器開啟）
+# Scan stocks with daily trading amount >= NT$100M (all filters enabled by default)
 python -m scanner --min-amount 100000000
 
-# 顯示進度條
+# Show a progress bar
 python -m scanner --min-amount 100000000 --progress
 
-# 停用 MACD 篩選
+# Disable the MACD filter
 python -m scanner --min-amount 100000000 --disable macd
 
-# 列出所有篩選器
+# List all available filters
 python -m scanner --list-filters
 ```
 
-## 篩選器
+## Filters
 
-| 名稱 | 說明 |
-|------|------|
-| `volume` | 成交額門檻 + 量能放大確認 |
-| `breakout` | 價格突破近N日高點並站穩 |
-| `ma_align` | 均線多頭排列 (5MA > 20MA > 60MA) + 近期金叉 |
-| `macd` | MACD 金叉 + 柱狀體由負轉正 |
+| Name | Description |
+|------|-------------|
+| `volume` | Trading amount threshold + volume surge confirmation |
+| `breakout` | Price breakout above N-day high with confirmation |
+| `ma_align` | Bullish MA alignment (5MA > 20MA > 60MA) + recent golden cross |
+| `macd` | MACD golden cross + histogram flip to positive |
 
-## 參數
+## Parameters
 
-| 參數 | 說明 | 預設 |
-|------|------|------|
-| `--min-amount` | 最低日成交額 (NTD) | 必填 |
-| `--volume-ratio` | 量能放大倍數 | 1.5 |
-| `--breakout-days` | 突破區間天數 | 60 |
-| `--confirm-days` | 站穩確認天數 | 2 |
-| `--ma-cross-within` | MA交叉容許天數 | 5 |
-| `--macd-cross-within` | MACD交叉容許天數 | 5 |
-| `--disable` | 停用篩選器 | — |
-| `--progress` | 顯示進度條 | false |
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `--min-amount` | Minimum daily trading amount (NTD) | Required |
+| `--volume-ratio` | Volume surge multiplier | 1.5 |
+| `--breakout-days` | Breakout lookback window | 60 |
+| `--confirm-days` | Breakout confirmation days | 2 |
+| `--ma-cross-within` | Allowed days since the MA crossover | 5 |
+| `--macd-cross-within` | Allowed days since the MACD crossover | 5 |
+| `--disable` | Disable a filter | — |
+| `--progress` | Show a progress bar | false |

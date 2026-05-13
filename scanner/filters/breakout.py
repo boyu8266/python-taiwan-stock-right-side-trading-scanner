@@ -7,7 +7,7 @@ from scanner.models import FilterResult
 
 class BreakoutFilter(Filter):
     name = "breakout"
-    description = "價格突破近N日高點並站穩"
+    description = "Price breakout above N-day high with confirmation"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         breakout_days = params.get("breakout_days", 60)

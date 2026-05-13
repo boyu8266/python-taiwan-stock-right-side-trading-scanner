@@ -7,7 +7,7 @@ from scanner.models import FilterResult
 
 class MACDFilter(Filter):
     name = "macd"
-    description = "MACD 金叉 + 柱狀體由負轉正"
+    description = "MACD golden cross + histogram flip to positive"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         macd_cross_within = params.get("macd_cross_within", 5)

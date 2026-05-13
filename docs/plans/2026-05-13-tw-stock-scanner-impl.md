@@ -1,4 +1,4 @@
-# 台股右側交易掃描器 — Implementation Plan
+# Taiwan Stock Right-Side Trading Scanner — Implementation Plan
 
 > **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
 
@@ -119,9 +119,9 @@ def test_filter_result_creation():
 
 
 def test_stock_info_creation():
-    info = StockInfo(symbol="2330", name="台積電", exchange="TWSE")
+    info = StockInfo(symbol="2330", name="TSMC", exchange="TWSE")
     assert info.symbol == "2330"
-    assert info.name == "台積電"
+    assert info.name == "TSMC"
     assert info.exchange == "TWSE"
 
 
@@ -369,7 +369,7 @@ from scanner.models import FilterResult
 
 class VolumeFilter(Filter):
     name = "volume"
-    description = "成交額門檻 + 量能放大確認"
+    description = "Trading amount threshold + volume surge confirmation"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         min_amount = params.get("min_amount", 0)
@@ -503,7 +503,7 @@ from scanner.models import FilterResult
 
 class BreakoutFilter(Filter):
     name = "breakout"
-    description = "價格突破近N日高點並站穩"
+    description = "Price breakout above N-day high with confirmation"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         breakout_days = params.get("breakout_days", 60)
@@ -657,7 +657,7 @@ from scanner.models import FilterResult
 
 class MAAlignFilter(Filter):
     name = "ma_align"
-    description = "均線多頭排列 (5MA > 20MA > 60MA) + 近期金叉"
+    description = "Bullish MA alignment (5MA > 20MA > 60MA) + recent golden cross"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         ma_cross_within = params.get("ma_cross_within", 5)
@@ -830,7 +830,7 @@ from scanner.models import FilterResult
 
 class MACDFilter(Filter):
     name = "macd"
-    description = "MACD 金叉 + 柱狀體由負轉正"
+    description = "MACD golden cross + histogram flip to positive"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         macd_cross_within = params.get("macd_cross_within", 5)
@@ -1032,7 +1032,7 @@ def sample_df():
 
 @pytest.fixture
 def sample_stock():
-    return StockInfo(symbol="2330", name="台積電", exchange="TWSE")
+    return StockInfo(symbol="2330", name="TSMC", exchange="TWSE")
 
 
 class TestPipeline:
@@ -1156,17 +1156,17 @@ logger = logging.getLogger(__name__)
 def get_stock_list() -> list[dict]:
     """Get all TWSE + TPEX stock symbols and names from twstock.
 
-    Returns list of dicts: {"symbol": "2330", "name": "台積電", "exchange": "TWSE"}
+    Returns a list of dicts: {"symbol": "2330", "name": "TSMC", "exchange": "TWSE"}
     """
     import twstock
 
     stocks = []
     for code, info in twstock.codes.items():
         # info is a named tuple with fields: type, code, name, ISIN, start, market, group, CFI
-        # market: "上市" (TWSE) or "上櫃" (TPEX)
+        # twstock uses the literal value "股票" for common stocks.
         if info.type != "股票":
             continue
-        exchange = "TWSE" if info.market == "上市" else "TPEX"
+        exchange = "TWSE" if info.market == "上市" else "TPEX"  # "上市" means TWSE-listed in twstock data.
         stocks.append({
             "symbol": code,
             "name": info.name,
@@ -1328,44 +1328,44 @@ from scanner.pipeline import Pipeline
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="tw-scanner",
-        description="台股右側交易掃描器 — 找出剛啟動的右側突破標的",
+        description="Taiwan stock right-side trading scanner — find breakout candidates just starting to move",
     )
 
     parser.add_argument(
         "--min-amount", type=float,
-        help="最低日成交額 (NTD)，例如 100000000 代表 1 億",
+        help="Minimum daily trading amount (NTD), e.g. 100000000 = NT$100M",
     )
     parser.add_argument(
         "--volume-ratio", type=float, default=1.5,
-        help="突破日量 / 20日均量 最低倍數 (預設: 1.5)",
+        help="Minimum breakout-day volume / 20-day average volume ratio (default: 1.5)",
     )
     parser.add_argument(
         "--breakout-days", type=int, default=60,
-        help="突破區間天數 (預設: 60)",
+        help="Lookback window for breakout highs (default: 60)",
     )
     parser.add_argument(
         "--confirm-days", type=int, default=2,
-        help="突破後站穩確認天數 (預設: 2)",
+        help="Days the price must hold above the breakout level (default: 2)",
     )
     parser.add_argument(
         "--ma-cross-within", type=int, default=5,
-        help="均線交叉須在幾個交易日內發生 (預設: 5)",
+        help="Maximum trading days since the MA crossover (default: 5)",
     )
     parser.add_argument(
         "--macd-cross-within", type=int, default=5,
-        help="MACD 交叉須在幾個交易日內發生 (預設: 5)",
+        help="Maximum trading days since the MACD crossover (default: 5)",
     )
     parser.add_argument(
         "--disable", action="append", default=[],
-        help="停用指定篩選器 (可多次使用，例如 --disable macd --disable breakout)",
+        help="Disable a specific filter (repeatable, e.g. --disable macd --disable breakout)",
     )
     parser.add_argument(
         "--list-filters", action="store_true",
-        help="列出所有可用篩選器",
+        help="List all available filters",
     )
     parser.add_argument(
         "--progress", action="store_true",
-        help="顯示掃描進度條",
+        help="Show a scan progress bar",
     )
 
     args = parser.parse_args(argv)
@@ -1405,18 +1405,18 @@ def main(argv: list[str] | None = None) -> None:
     filters = [f for f in ALL_FILTERS if f.name not in disabled]
 
     if not filters:
-        print("⚠️  所有篩選器都被停用了，沒有篩選條件。", file=sys.stderr)
+        print("⚠️  All filters are disabled; no screening criteria remain.", file=sys.stderr)
         return
 
     pipeline = Pipeline(filters=filters)
 
     logging.info(
-        "啟用篩選器: %s", ", ".join(f.name for f in filters)
+        "Enabled filters: %s", ", ".join(f.name for f in filters)
     )
 
     # Get stock list
     stocks = get_stock_list()
-    logging.info("取得 %d 檔股票", len(stocks))
+    logging.info("Found %d stocks", len(stocks))
 
     # Initialize tvdatafeed once
     from tvdatafeed import TvDatafeed
@@ -1427,7 +1427,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.progress:
         try:
             from tqdm import tqdm
-            iterator = tqdm(stocks, desc="掃描中", unit="股")
+            iterator = tqdm(stocks, desc="Scanning", unit="stock")
         except ImportError:
             logging.warning("tqdm not installed, progress bar disabled")
 
@@ -1442,11 +1442,11 @@ def main(argv: list[str] | None = None) -> None:
         result = pipeline.evaluate(stock, df, params)
         if result is not None:
             results.append(result)
-            logging.info("✅ %s %s 通過所有篩選", stock.symbol, stock.name)
+            logging.info("✅ %s %s passed all filters", stock.symbol, stock.name)
 
     # Output JSON
     print(json.dumps(results, ensure_ascii=False, indent=2))
-    logging.info("掃描完成，共 %d 檔通過篩選", len(results))
+    logging.info("Scan complete, %d stocks passed", len(results))
 
 
 if __name__ == "__main__":
@@ -1522,8 +1522,8 @@ def make_flat_df(n: int = 120) -> pd.DataFrame:
 
 
 MOCK_STOCKS = [
-    {"symbol": "9999", "name": "測試多頭股", "exchange": "TWSE"},
-    {"symbol": "8888", "name": "測試平盤股", "exchange": "TWSE"},
+    {"symbol": "9999", "name": "Test Bullish Stock", "exchange": "TWSE"},
+    {"symbol": "8888", "name": "Test Flat Stock", "exchange": "TWSE"},
 ]
 
 
@@ -1622,53 +1622,53 @@ git commit -m "test: add integration smoke tests with mocked data"
 **Step 1: Write README**
 
 ```markdown
-# 台股右側交易掃描器
+# Taiwan Stock Right-Side Trading Scanner
 
-掃描全台上市+上櫃股票，找出符合「高謹慎右側交易剛啟動」條件的標的。
+Scan all TWSE and TPEX stocks to find candidates that match a high-confidence right-side breakout setup that is just getting started.
 
-## 安裝
+## Installation
 
 ```bash
 pip install -e .
 ```
 
-## 使用
+## Usage
 
 ```bash
-# 掃描成交額 ≥ 1 億的股票（預設全部篩選器開啟）
+# Scan stocks with daily trading amount >= NT$100M (all filters enabled by default)
 python -m scanner --min-amount 100000000
 
-# 顯示進度條
+# Show a progress bar
 python -m scanner --min-amount 100000000 --progress
 
-# 停用 MACD 篩選
+# Disable the MACD filter
 python -m scanner --min-amount 100000000 --disable macd
 
-# 列出所有篩選器
+# List all available filters
 python -m scanner --list-filters
 ```
 
-## 篩選器
+## Filters
 
-| 名稱 | 說明 |
+| Name | Description |
 |------|------|
-| `volume` | 成交額門檻 + 量能放大確認 |
-| `breakout` | 價格突破近N日高點並站穩 |
-| `ma_align` | 均線多頭排列 + 近期金叉 |
-| `macd` | MACD 金叉 + 柱狀體翻正 |
+| `volume` | Trading amount threshold + volume surge confirmation |
+| `breakout` | Price breakout above N-day high with confirmation |
+| `ma_align` | Bullish MA alignment + recent golden cross |
+| `macd` | MACD golden cross + histogram flip positive |
 
-## 參數
+## Parameters
 
-| 參數 | 說明 | 預設 |
+| Parameter | Description | Default |
 |------|------|------|
-| `--min-amount` | 最低日成交額 (NTD) | 必填 |
-| `--volume-ratio` | 量能放大倍數 | 1.5 |
-| `--breakout-days` | 突破區間天數 | 60 |
-| `--confirm-days` | 站穩確認天數 | 2 |
-| `--ma-cross-within` | MA交叉容許天數 | 5 |
-| `--macd-cross-within` | MACD交叉容許天數 | 5 |
-| `--disable` | 停用篩選器 | — |
-| `--progress` | 顯示進度條 | false |
+| `--min-amount` | Minimum daily trading amount (NTD) | Required |
+| `--volume-ratio` | Volume surge multiplier | 1.5 |
+| `--breakout-days` | Breakout lookback window | 60 |
+| `--confirm-days` | Breakout confirmation days | 2 |
+| `--ma-cross-within` | Allowed days since the MA crossover | 5 |
+| `--macd-cross-within` | Allowed days since the MACD crossover | 5 |
+| `--disable` | Disable a filter | — |
+| `--progress` | Show a progress bar | false |
 ```
 
 **Step 2: Commit**

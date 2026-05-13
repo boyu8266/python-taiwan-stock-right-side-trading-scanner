@@ -7,7 +7,7 @@ from scanner.models import FilterResult
 
 class MAAlignFilter(Filter):
     name = "ma_align"
-    description = "均線多頭排列 (5MA > 20MA > 60MA) + 近期金叉"
+    description = "Bullish MA alignment (5MA > 20MA > 60MA) + recent golden cross"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         ma_cross_within = params.get("ma_cross_within", 5)

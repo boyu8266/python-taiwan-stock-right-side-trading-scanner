@@ -9,7 +9,7 @@ from scanner.models import FilterResult
 
 class VolumeFilter(Filter):
     name = "volume"
-    description = "成交額門檻 + 量能放大確認"
+    description = "Trading amount threshold + volume surge confirmation"
 
     def apply(self, df: pd.DataFrame, params: dict) -> FilterResult | None:
         min_amount = params.get("min_amount", 0)

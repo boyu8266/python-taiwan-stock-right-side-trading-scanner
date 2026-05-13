@@ -39,8 +39,8 @@ def make_flat_df(n: int = 120) -> pd.DataFrame:
 
 
 MOCK_STOCKS = [
-    {"symbol": "9999", "name": "測試多頭股", "exchange": "TWSE"},
-    {"symbol": "8888", "name": "測試平盤股", "exchange": "TWSE"},
+    {"symbol": "9999", "name": "Test Bullish Stock", "exchange": "TWSE"},
+    {"symbol": "8888", "name": "Test Flat Stock", "exchange": "TWSE"},
 ]
 
 

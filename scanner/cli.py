@@ -32,59 +32,59 @@ def _positive_int(value: str) -> int:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="tw-scanner",
-        description="台股右側交易掃描器 — 找出剛啟動的右側突破標的",
+        description="Taiwan stock right-side trading scanner — find breakout candidates just starting to move",
     )
 
     parser.add_argument(
         "--min-amount",
         type=_positive_float,
-        help="最低日成交額 (NTD)，例如 100000000 代表 1 億",
+        help="Minimum daily trading amount (NTD), e.g. 100000000 = NT$100M",
     )
     parser.add_argument(
         "--volume-ratio",
         type=_positive_float,
         default=1.5,
-        help="突破日量 / 20日均量 最低倍數 (預設: 1.5)",
+        help="Minimum breakout-day volume / 20-day average volume ratio (default: 1.5)",
     )
     parser.add_argument(
         "--breakout-days",
         type=_positive_int,
         default=60,
-        help="突破區間天數 (預設: 60)",
+        help="Lookback window for breakout highs (default: 60)",
     )
     parser.add_argument(
         "--confirm-days",
         type=_positive_int,
         default=2,
-        help="突破後站穩確認天數 (預設: 2)",
+        help="Days the price must hold above the breakout level (default: 2)",
     )
     parser.add_argument(
         "--ma-cross-within",
         type=_positive_int,
         default=5,
-        help="均線交叉須在幾個交易日內發生 (預設: 5)",
+        help="Maximum trading days since the MA crossover (default: 5)",
     )
     parser.add_argument(
         "--macd-cross-within",
         type=_positive_int,
         default=5,
-        help="MACD 交叉須在幾個交易日內發生 (預設: 5)",
+        help="Maximum trading days since the MACD crossover (default: 5)",
     )
     parser.add_argument(
         "--disable",
         action="append",
         default=[],
-        help="停用指定篩選器 (可多次使用，例如 --disable macd --disable breakout)",
+        help="Disable a specific filter (repeatable, e.g. --disable macd --disable breakout)",
     )
     parser.add_argument(
         "--list-filters",
         action="store_true",
-        help="列出所有可用篩選器",
+        help="List all available filters",
     )
     parser.add_argument(
         "--progress",
         action="store_true",
-        help="顯示掃描進度條",
+        help="Show a scan progress bar",
     )
 
     args = parser.parse_args(argv)
@@ -121,15 +121,15 @@ def main(argv: list[str] | None = None) -> None:
     filters = [filter_plugin for filter_plugin in ALL_FILTERS if filter_plugin.name not in disabled]
 
     if not filters:
-        print("⚠️  所有篩選器都被停用了，沒有篩選條件。", file=sys.stderr)
+        print("⚠️  All filters are disabled; no screening criteria remain.", file=sys.stderr)
         return
 
     pipeline = Pipeline(filters=filters)
 
-    logging.info("啟用篩選器: %s", ", ".join(filter_plugin.name for filter_plugin in filters))
+    logging.info("Enabled filters: %s", ", ".join(filter_plugin.name for filter_plugin in filters))
 
     stocks = get_stock_list()
-    logging.info("取得 %d 檔股票", len(stocks))
+    logging.info("Found %d stocks", len(stocks))
 
     if TvDatafeed is None:
         raise RuntimeError("tvdatafeed is required to run the scanner")
@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             from tqdm import tqdm
 
-            iterator = tqdm(stocks, desc="掃描中", unit="股")
+            iterator = tqdm(stocks, desc="Scanning", unit="stock")
         except ImportError:
             logging.warning("tqdm not installed, progress bar disabled")
 
@@ -155,10 +155,10 @@ def main(argv: list[str] | None = None) -> None:
         result = pipeline.evaluate(stock, df, params)
         if result is not None:
             results.append(result)
-            logging.info("✅ %s %s 通過所有篩選", stock.symbol, stock.name)
+            logging.info("✅ %s %s passed all filters", stock.symbol, stock.name)
 
     print(json.dumps(results, ensure_ascii=False, indent=2))
-    logging.info("掃描完成，共 %d 檔通過篩選", len(results))
+    logging.info("Scan complete, %d stocks passed", len(results))
 
 
 if __name__ == "__main__":

@@ -1,86 +1,86 @@
-# AI 使用指南：台股右側交易掃描器
+# AI Usage Guide: Taiwan Stock Right-Side Trading Scanner
 
-> 本文件供 AI 助手參考，說明如何使用 `tw-stock-scanner` CLI 工具與對應的 `tw-stock-scanner` skill。
+> This document is for AI assistants. It explains how to use the `tw-stock-scanner` CLI tool and the related `tw-stock-scanner` skill.
 
-## 概述
+## Overview
 
-這是一個 Python CLI 工具，掃描台灣上市+上櫃全部股票，透過 Pipeline 過濾器架構找出「高謹慎右側交易剛啟動」的標的。數據來源為 TradingView（tvdatafeed）和 twstock。
+This is a Python CLI tool that scans all TWSE and TPEX stocks and uses a pipeline-based filter architecture to identify candidates where a high-confidence right-side trading move may be starting. Data comes from TradingView (`tvdatafeed`) and `twstock`.
 
-## 何時使用
+## When to Use It
 
-當使用者提出以下需求時，應使用此工具：
+Use this tool when the user asks for any of the following:
 
-- 「幫我掃描台股有哪些剛突破的」
-- 「找出量價齊揚的股票」
-- 「右側交易選股」
-- 「哪些股票均線剛多頭排列」
-- 「技術面篩選台股」
-- 任何涉及台股技術面篩選、突破選股、量價分析的請求
+- Scan Taiwan stocks for recent breakouts
+- Find stocks with strong price and volume action
+- Screen Taiwan stocks for right-side trading setups
+- Find stocks whose moving averages just turned bullish
+- Run a technical-analysis screen on Taiwan stocks
+- Any request involving Taiwan stock technical screening, breakout ideas, or price/volume analysis
 
-## 如何使用 CLI
+## How to Use the CLI
 
-### 前置條件
+### Prerequisites
 
 ```bash
 cd /path/to/tw-stock-scanner
 pip install -e .
 ```
 
-### 基本掃描
+### Basic Scan
 
 ```bash
-# 預設全部四個篩選器，成交額門檻 1 億
+# Default: all four filters enabled, NT$100M trading amount threshold
 python -m scanner --min-amount 100000000
 ```
 
-### 調整嚴謹度
+### Adjusting Strictness
 
 ```bash
-# 寬鬆：只用成交額 + 均線（適合探索）
+# Relaxed: only trading amount + moving averages (good for exploration)
 python -m scanner --min-amount 50000000 --disable macd --disable breakout
 
-# 更寬鬆的交叉時間窗口
+# Wider crossover windows
 python -m scanner --min-amount 100000000 --ma-cross-within 10 --macd-cross-within 10
 
-# 嚴格：提高量能要求
+# Stricter: require stronger volume expansion
 python -m scanner --min-amount 500000000 --volume-ratio 2.0
 ```
 
-### 輸出處理
+### Working with Output
 
-輸出為 JSON 陣列，直接到 stdout。可以這樣處理：
+The CLI prints a JSON array to stdout. Common patterns:
 
 ```bash
-# 存檔
+# Save results to a file
 python -m scanner --min-amount 100000000 > results.json
 
-# 用 jq 篩選
+# Extract symbols with jq
 python -m scanner --min-amount 100000000 | jq '.[].symbol'
 
-# 計算結果數量
+# Count results
 python -m scanner --min-amount 100000000 | jq 'length'
 ```
 
-## 篩選器說明
+## Filter Reference
 
-### 四個篩選器（預設全開，AND 邏輯）
+### Four Filters (all enabled by default, AND logic)
 
-| 篩選器 | 設計理念 | 關鍵參數 |
-|--------|---------|---------|
-| `volume` | 確認有足夠市場關注和資金進場 | `--min-amount`（必填）, `--volume-ratio`（預設 1.5） |
-| `breakout` | 價格突破盤整區間且站穩 | `--breakout-days`（預設 60）, `--confirm-days`（預設 2） |
-| `ma_align` | 均線多頭排列代表趨勢確立 | `--ma-cross-within`（預設 5 天） |
-| `macd` | MACD 金叉確認動能轉強 | `--macd-cross-within`（預設 5 天） |
+| Filter | Purpose | Key parameters |
+|--------|---------|----------------|
+| `volume` | Confirms meaningful market attention and capital inflow | `--min-amount` (required), `--volume-ratio` (default 1.5) |
+| `breakout` | Confirms price breaking out of a trading range and holding above it | `--breakout-days` (default 60), `--confirm-days` (default 2) |
+| `ma_align` | Bullish moving average alignment as a trend confirmation | `--ma-cross-within` (default 5 days) |
+| `macd` | MACD confirmation that momentum is improving | `--macd-cross-within` (default 5 days) |
 
-### 使用建議
+### Suggested Modes
 
-- **高謹慎模式**（預設）：四個篩選器全開 → 結果少但信心高
-- **探索模式**：停用 breakout + macd → 找早期均線轉強的股票
-- **量能模式**：只用 volume → 找當日爆量股
+- **High-conviction mode** (default): all four filters enabled → fewer results, higher confidence
+- **Exploration mode**: disable `breakout` + `macd` → find earlier MA-based setups
+- **Volume mode**: use only `volume` → find heavy-volume movers for the day
 
-## 如何為單一股票做回測
+## How to Backtest a Single Stock
 
-如果使用者想知道某檔股票歷史上何時會觸發條件：
+If the user wants to know when a single stock would have triggered historically:
 
 ```python
 import pandas as pd
@@ -90,13 +90,13 @@ from scanner.filters.breakout import BreakoutFilter
 from scanner.filters.ma_align import MAAlignFilter
 from scanner.filters.macd import MACDFilter
 
-# 下載數據
+# Download data
 tv = TvDatafeed()
 df = tv.get_hist(symbol="2327", exchange="TWSE",
                  interval=Interval.in_daily, n_bars=500)
 df.columns = [c.lower() for c in df.columns]
 
-# 設定篩選器與參數
+# Configure filters and parameters
 filters = [VolumeFilter(), BreakoutFilter(), MAAlignFilter(), MACDFilter()]
 params = {
     "min_amount": 500_000_000,
@@ -107,34 +107,34 @@ params = {
     "macd_cross_within": 5,
 }
 
-# 滑動窗口回測
+# Rolling-window backtest
 for end_idx in range(120, len(df)):
     window = df.iloc[end_idx - 119:end_idx + 1]
     all_pass = all(f.apply(window, params) is not None for f in filters)
     if all_pass:
-        print(f"觸發日期: {df.index[end_idx]}")
+        print(f"Trigger date: {df.index[end_idx]}")
 ```
 
-## 結果解讀指引
+## Result Interpretation Guide
 
-當向使用者呈現結果時，應注意：
+When presenting results, keep these points in mind:
 
-1. **volume_ratio 越高越好** — 2.0 以上代表明顯放量，可能有法人進場
-2. **ma_cross_days_ago 越小越新** — 0-2 代表剛發生金叉，最早期訊號
-3. **macd_histogram 剛轉正** — 代表動能剛啟動，尚未過熱
-4. **breakout 的 range_high** — 可作為停損參考點（跌破即出場）
+1. **Higher `volume_ratio` is better** — values above 2.0 suggest unusually strong participation, possibly institutional
+2. **Smaller `ma_cross_days_ago` is fresher** — 0-2 means the golden cross just happened
+3. **`macd_histogram` just turned positive** — momentum may be starting rather than already overextended
+4. **`range_high` from `breakout`** — can serve as a reference support or stop-loss level
 
-## 風險提醒
+## Risk Reminder
 
-每次呈現結果時，務必附上以下提醒：
+Always include a reminder like this when presenting results:
 
-> ⚠️ 本工具僅供技術面參考，不構成投資建議。
-> - 技術指標有滯後性，過去表現不代表未來結果
-> - 建議搭配基本面分析、產業趨勢綜合判斷
-> - 嚴設停損，控制風險
+> ⚠️ This tool is for technical-analysis reference only and is not investment advice.
+> - Technical indicators are lagging and past performance does not guarantee future results
+> - Combine these signals with fundamental analysis and industry context
+> - Use strict risk management and stop-loss discipline
 
-## 與 Skill 的關係
+## Relationship to the Skill
 
-- **Skill**（`tw-stock-scanner`）：安裝在 `~/.copilot/skills/tw-stock-scanner/`，提供 AI 助手自動判斷何時該使用此工具的觸發條件和快速參考
-- **本文件**：提供完整的使用教學、回測方法、結果解讀、風險提醒等詳細指引
-- **兩者互補**：Skill 負責「何時觸發」，本文件負責「如何正確使用」
+- **Skill** (`tw-stock-scanner`): installed at `~/.copilot/skills/tw-stock-scanner/`; helps the AI assistant decide when to use this tool and provides a quick reference
+- **This document**: provides the full usage guide, backtesting workflow, result interpretation, and risk reminders
+- **Together**: the skill answers “when should I use it?”, and this guide answers “how should I use it correctly?”

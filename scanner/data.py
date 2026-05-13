@@ -10,15 +10,15 @@ logger = logging.getLogger(__name__)
 def get_stock_list() -> list[dict]:
     """Get all TWSE + TPEX stock symbols and names from twstock.
 
-    Returns list of dicts: {"symbol": "2330", "name": "台積電", "exchange": "TWSE"}
+    Returns a list of dicts: {"symbol": "2330", "name": "TSMC", "exchange": "TWSE"}
     """
     import twstock
 
     stocks = []
     for code, info in twstock.codes.items():
-        if info.type != "股票":
+        if info.type != "股票":  # "股票" is the twstock API value for common stocks.
             continue
-        exchange = "TWSE" if info.market == "上市" else "TPEX"
+        exchange = "TWSE" if info.market == "上市" else "TPEX"  # "上市" means TWSE-listed in twstock data.
         stocks.append({
             "symbol": code,
             "name": info.name,
