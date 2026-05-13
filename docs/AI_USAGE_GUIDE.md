@@ -4,7 +4,12 @@
 
 ## Overview
 
-This is a Python CLI tool that scans all TWSE and TPEX stocks and uses a pipeline-based filter architecture to identify candidates where a high-confidence right-side trading move may be starting. Data comes from TradingView (`tvdatafeed`) and `twstock`.
+This is a Python CLI tool that scans TWSE and TPEX stocks and uses a pipeline-based filter architecture to identify candidates where a high-confidence right-side trading move may be starting.
+
+**Data sources:**
+- **Stock universe + pre-filter**: TradingView Screener API (`tradingview-screener`) — one API call filters the full universe down to ~50 liquid stocks before any K-line data is downloaded
+- **K-line data**: Yahoo Finance via `yfinance`
+- **Fallback stock list** (if TradingView API is unavailable): `twstock`
 
 ## When to Use It
 
@@ -29,21 +34,28 @@ pip install -e .
 ### Basic Scan
 
 ```bash
-# Default: all four filters enabled, NT$100M trading amount threshold
-python -m scanner --min-amount 100000000
+# Recommended: NT$5B threshold yields ~50 liquid stocks (all four filters enabled)
+python -m scanner --min-amount 5000000000
 ```
 
 ### Adjusting Strictness
 
 ```bash
 # Relaxed: only trading amount + moving averages (good for exploration)
-python -m scanner --min-amount 50000000 --disable macd --disable breakout
+python -m scanner --min-amount 5000000000 --disable macd --disable breakout
 
 # Wider crossover windows
-python -m scanner --min-amount 100000000 --ma-cross-within 10 --macd-cross-within 10
+python -m scanner --min-amount 5000000000 --ma-cross-within 10 --macd-cross-within 10
 
 # Stricter: require stronger volume expansion
-python -m scanner --min-amount 500000000 --volume-ratio 2.0
+python -m scanner --min-amount 5000000000 --volume-ratio 2.0
+```
+
+### Filtering by Month
+
+```bash
+# Only report breakouts that occurred in May 2026
+python -m scanner --min-amount 5000000000 --month 2026-05
 ```
 
 ### Working with Output
@@ -52,14 +64,27 @@ The CLI prints a JSON array to stdout. Common patterns:
 
 ```bash
 # Save results to a file
-python -m scanner --min-amount 100000000 > results.json
+python -m scanner --min-amount 5000000000 > results.json
 
 # Extract symbols with jq
-python -m scanner --min-amount 100000000 | jq '.[].symbol'
+python -m scanner --min-amount 5000000000 | jq '.[].symbol'
 
 # Count results
-python -m scanner --min-amount 100000000 | jq 'length'
+python -m scanner --min-amount 5000000000 | jq 'length'
 ```
+
+## Choosing `--min-amount`
+
+The TradingView Screener pre-filter uses `--min-amount` to cut the universe before downloading any K-line data. Approximate stock counts based on recent data:
+
+| Threshold | Approx. stocks passing |
+|-----------|------------------------|
+| NT$1B | ~170 |
+| NT$3B | ~80 |
+| NT$5B | ~50 recommended |
+| NT$10B | ~20 |
+
+Daily trading volumes fluctuate, so exact counts vary day to day.
 
 ## Filter Reference
 
@@ -67,16 +92,16 @@ python -m scanner --min-amount 100000000 | jq 'length'
 
 | Filter | Purpose | Key parameters |
 |--------|---------|----------------|
-| `volume` | Confirms meaningful market attention and capital inflow | `--min-amount` (required), `--volume-ratio` (default 1.5) |
-| `breakout` | Confirms price breaking out of a trading range and holding above it | `--breakout-days` (default 60), `--confirm-days` (default 2) |
+| `breakout` | Price breaking out of a trading range and holding above it | `--breakout-days` (default 60), `--confirm-days` (default 2) |
+| `volume` | Meaningful capital inflow and volume surge on breakout day | `--min-amount` (required), `--volume-ratio` (default 1.5) |
 | `ma_align` | Bullish moving average alignment as a trend confirmation | `--ma-cross-within` (default 5 days) |
 | `macd` | MACD confirmation that momentum is improving | `--macd-cross-within` (default 5 days) |
 
 ### Suggested Modes
 
-- **High-conviction mode** (default): all four filters enabled → fewer results, higher confidence
-- **Exploration mode**: disable `breakout` + `macd` → find earlier MA-based setups
-- **Volume mode**: use only `volume` → find heavy-volume movers for the day
+- **High-conviction mode** (default): all four filters enabled — fewer results, higher confidence
+- **Exploration mode**: disable `breakout` + `macd` — find earlier MA-based setups
+- **Volume mode**: use only `volume` — find heavy-volume movers for the day
 
 ## How to Backtest a Single Stock
 
@@ -84,22 +109,24 @@ If the user wants to know when a single stock would have triggered historically:
 
 ```python
 import pandas as pd
-from tvdatafeed import TvDatafeed, Interval
+import yfinance as yf
 from scanner.filters.volume import VolumeFilter
 from scanner.filters.breakout import BreakoutFilter
 from scanner.filters.ma_align import MAAlignFilter
 from scanner.filters.macd import MACDFilter
 
 # Download data
-tv = TvDatafeed()
-df = tv.get_hist(symbol="2327", exchange="TWSE",
-                 interval=Interval.in_daily, n_bars=500)
-df.columns = [c.lower() for c in df.columns]
+ticker = yf.Ticker("2327.TW")
+df = ticker.history(period="2y", interval="1d", auto_adjust=True)
+df = df[["Open", "High", "Low", "Close", "Volume"]]
+df.columns = ["open", "high", "low", "close", "volume"]
+if df.index.tz is not None:
+    df.index = df.index.tz_localize(None)
 
 # Configure filters and parameters
-filters = [VolumeFilter(), BreakoutFilter(), MAAlignFilter(), MACDFilter()]
+filters = [BreakoutFilter(), VolumeFilter(), MAAlignFilter(), MACDFilter()]
 params = {
-    "min_amount": 500_000_000,
+    "min_amount": 5_000_000_000,
     "volume_ratio": 1.5,
     "breakout_days": 60,
     "confirm_days": 2,
@@ -112,7 +139,7 @@ for end_idx in range(120, len(df)):
     window = df.iloc[end_idx - 119:end_idx + 1]
     all_pass = all(f.apply(window, params) is not None for f in filters)
     if all_pass:
-        print(f"Trigger date: {df.index[end_idx]}")
+        print(f"Trigger date: {df.index[end_idx].date()}")
 ```
 
 ## Result Interpretation Guide
@@ -128,7 +155,7 @@ When presenting results, keep these points in mind:
 
 Always include a reminder like this when presenting results:
 
-> ⚠️ This tool is for technical-analysis reference only and is not investment advice.
+> This tool is for technical-analysis reference only and is not investment advice.
 > - Technical indicators are lagging and past performance does not guarantee future results
 > - Combine these signals with fundamental analysis and industry context
 > - Use strict risk management and stop-loss discipline
@@ -137,4 +164,4 @@ Always include a reminder like this when presenting results:
 
 - **Skill** (`tw-stock-scanner`): installed at `~/.copilot/skills/tw-stock-scanner/`; helps the AI assistant decide when to use this tool and provides a quick reference
 - **This document**: provides the full usage guide, backtesting workflow, result interpretation, and risk reminders
-- **Together**: the skill answers “when should I use it?”, and this guide answers “how should I use it correctly?”
+- **Together**: the skill answers "when should I use it?", and this guide answers "how should I use it correctly?"
