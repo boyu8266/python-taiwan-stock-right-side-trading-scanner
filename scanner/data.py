@@ -1,4 +1,4 @@
-"""Data layer — stock list from twstock, K-line from yfinance."""
+"""Data layer — stock list from twstock/TradingView, K-line from yfinance."""
 import logging
 
 import pandas as pd
@@ -9,6 +9,63 @@ _EXCHANGE_SUFFIX = {
     "TWSE": ".TW",
     "TPEX": ".TWO",
 }
+
+# TradingView exchange labels that map to Taiwan markets.
+_TV_TAIWAN_EXCHANGES = {"TWSE", "TPEX"}
+
+
+def get_stock_list_from_tv(min_amount: float) -> list[dict]:
+    """Get TWSE + TPEX stocks pre-filtered by daily trading amount via TradingView Screener.
+
+    Uses a single API call to TradingView to exclude low-liquidity stocks before
+    downloading K-line data, dramatically reducing the number of yfinance requests.
+
+    Args:
+        min_amount: Minimum daily trading amount in NTD (e.g. 100_000_000 = NT$100M).
+
+    Returns:
+        List of dicts: {"symbol": "2330", "name": "...", "exchange": "TWSE"}.
+        Returns an empty list on failure (caller should fall back to get_stock_list()).
+    """
+    from tradingview_screener import Query, col
+
+    try:
+        _, df = (
+            Query()
+            .set_markets("taiwan")
+            .select("name", "Value.Traded", "exchange")
+            .where(
+                col("Value.Traded") > min_amount,
+                col("type") == "stock",
+            )
+            .limit(5000)
+            .get_scanner_data()
+        )
+    except Exception as e:
+        logger.warning("TradingView pre-filter failed: %s", e)
+        return []
+
+    stocks = []
+    for _, row in df.iterrows():
+        # ticker format: "TWSE:2330"
+        parts = str(row["ticker"]).split(":")
+        if len(parts) != 2:
+            continue
+        exchange, symbol = parts
+        if exchange not in _TV_TAIWAN_EXCHANGES:
+            continue
+        stocks.append({
+            "symbol": symbol,
+            "name": str(row.get("name", symbol)),
+            "exchange": exchange,
+        })
+
+    logger.info(
+        "TradingView pre-filter: %d stocks pass NT$%.0f amount threshold",
+        len(stocks),
+        min_amount,
+    )
+    return stocks
 
 
 def get_stock_list() -> list[dict]:

@@ -72,9 +72,9 @@ MOCK_STOCKS = [
 ]
 
 
-@patch("scanner.cli.get_stock_list")
-def test_full_pipeline_finds_bullish_stock(mock_stock_list, capsys):
-    mock_stock_list.return_value = MOCK_STOCKS
+@patch("scanner.cli.get_stock_list_from_tv")
+def test_full_pipeline_finds_bullish_stock(mock_stock_list_tv, capsys):
+    mock_stock_list_tv.return_value = MOCK_STOCKS
 
     bullish_df = make_bullish_df()
     flat_df = make_flat_df()
@@ -103,9 +103,9 @@ def test_full_pipeline_finds_bullish_stock(mock_stock_list, capsys):
     assert bullish_result["breakout_date"] is not None
 
 
-@patch("scanner.cli.get_stock_list")
-def test_disable_filters(mock_stock_list, capsys):
-    mock_stock_list.return_value = MOCK_STOCKS
+@patch("scanner.cli.get_stock_list_from_tv")
+def test_disable_filters(mock_stock_list_tv, capsys):
+    mock_stock_list_tv.return_value = MOCK_STOCKS
 
     flat_df = make_flat_df()
     flat_df_high_vol = flat_df.copy()
@@ -128,11 +128,11 @@ def test_disable_filters(mock_stock_list, capsys):
     assert len(results) == 2
 
 
-@patch("scanner.cli.get_stock_list")
-def test_month_filter_returns_breakout_in_target_month(mock_stock_list, capsys):
+@patch("scanner.cli.get_stock_list_from_tv")
+def test_month_filter_returns_breakout_in_target_month(mock_stock_list_tv, capsys):
     """--month restricts results to stocks that broke out in that calendar month."""
     target_month = "2026-01"
-    mock_stock_list.return_value = [
+    mock_stock_list_tv.return_value = [
         {"symbol": "7777", "name": "In-Month Breakout", "exchange": "TWSE"},
         {"symbol": "6666", "name": "Wrong Month", "exchange": "TWSE"},
     ]
@@ -164,3 +164,29 @@ def test_month_filter_returns_breakout_in_target_month(mock_stock_list, capsys):
     # Verify breakout_date is inside the target month
     in_month_result = next(r for r in results if r["symbol"] == "7777")
     assert in_month_result["breakout_date"].startswith(target_month)
+
+
+@patch("scanner.cli.get_stock_list")
+@patch("scanner.cli.get_stock_list_from_tv")
+def test_fallback_to_get_stock_list_when_tv_fails(mock_tv, mock_fallback, capsys):
+    """When TradingView pre-filter returns empty, cli falls back to get_stock_list."""
+    mock_tv.return_value = []  # simulate TV API failure
+    mock_fallback.return_value = MOCK_STOCKS
+
+    flat_df = make_flat_df()
+    flat_df_high_vol = flat_df.copy()
+    flat_df_high_vol["volume"] = 10_000_000
+    flat_df_high_vol.loc[flat_df_high_vol.index[-1], "volume"] = 20_000_000
+
+    with patch("scanner.cli.download_kline", return_value=flat_df_high_vol):
+        main([
+            "--min-amount", "1",
+            "--disable", "breakout",
+            "--disable", "ma_align",
+            "--disable", "macd",
+        ])
+
+    mock_tv.assert_called_once_with(1.0)
+    mock_fallback.assert_called_once()
+    results = json.loads(capsys.readouterr().out)
+    assert len(results) == 2

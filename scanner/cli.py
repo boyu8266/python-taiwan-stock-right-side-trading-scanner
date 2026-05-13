@@ -5,7 +5,7 @@ import logging
 import re
 import sys
 
-from scanner.data import download_kline, get_stock_list
+from scanner.data import download_kline, get_stock_list, get_stock_list_from_tv
 from scanner.filters import ALL_FILTERS
 from scanner.models import StockInfo
 from scanner.pipeline import Pipeline
@@ -140,8 +140,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.month:
         logging.info("Scanning for breakouts in month: %s", args.month)
 
-    stocks = get_stock_list()
-    logging.info("Found %d stocks", len(stocks))
+    stocks = get_stock_list_from_tv(args.min_amount)
+    if not stocks:
+        logging.warning("TradingView pre-filter unavailable, falling back to full stock list")
+        stocks = get_stock_list()
+    logging.info("Scanning %d stocks", len(stocks))
 
     iterator = stocks
     if args.progress:
